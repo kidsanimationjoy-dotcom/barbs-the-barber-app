@@ -1,0 +1,82 @@
+name: Diagnose BARBS Android startup
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/diagnose-android.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  startup-diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+          run_install: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unpack and patch project
+        run: |
+          mkdir app-source
+          unzip -q barbsapp.zip -d app-source
+          mkdir -p "app-source/app/(tabs)"
+          cp ".github/overrides/app/(tabs)/index.tsx" "app-source/app/(tabs)/index.tsx"
+          python3 -m venv /tmp/barbs-python
+          /tmp/barbs-python/bin/pip install --quiet Pillow
+          /tmp/barbs-python/bin/python .github/overrides/patch-source.py
+      - name: Inspect Expo entry and startup files
+        run: |
+          cd app-source
+          echo "=== PACKAGE ==="
+          cat package.json
+          echo "=== APP FILES ==="
+          find app -maxdepth 3 -type f -print
+          echo "=== ROOT LAYOUT ==="
+          sed -n '1,260p' app/_layout.tsx
+          echo "=== ROOT INDEX IF PRESENT ==="
+          if [ -f app/index.tsx ]; then sed -n '1,260p' app/index.tsx; fi
+          echo "=== TABS LAYOUT ==="
+          sed -n '1,260p' 'app/(tabs)/_layout.tsx'
+          echo "=== AUTH/DEMO PROVIDER REFERENCES ==="
+          grep -RInE 'SplashScreen|preventAutoHide|hideAsync|useDemo|DemoProvider|throw new Error' app lib components 2>/dev/null | head -240 || true
+      - name: Install dependencies
+        working-directory: app-source
+        run: pnpm install --frozen-lockfile
+        env:
+          CI: "true"
+      - name: Generate Android project
+        working-directory: app-source
+        run: pnpm exec expo prebuild --platform android
+        env:
+          EXPO_NO_TELEMETRY: "1"
+          CI: "true"
+      - name: Build APK
+        working-directory: app-source/android
+        run: ./gradlew assembleDebug --no-daemon
+      - name: Launch APK in Android emulator and capture crash
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          script: |
+            adb install app-source/android/app/build/outputs/apk/debug/app-debug.apk
+            adb shell monkey -p com.barbsthebarber.app 1
+            sleep 35
+            adb logcat -d -v time > /tmp/barbs-logcat.txt
+            echo "=== CRASH/JS ERRORS ==="
+            grep -iE 'FATAL EXCEPTION|AndroidRuntime|ReactNativeJS|Unable to load script|Invariant Violation|TypeError|ReferenceError|Exception' /tmp/barbs-logcat.txt | tail -240 || true
+            echo "=== APP PROCESS ==="
+            adb shell pidof com.barbsthebarber.app || true
+            echo "=== APP SCREEN ==="
+            adb shell screencap -p /sdcard/barbs.png
+            adb pull /sdcard/barbs.png /tmp/barbs.png
