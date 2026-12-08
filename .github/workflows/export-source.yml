@@ -1,0 +1,25 @@
+name: Export BARBS source archive
+on:
+  push:
+    paths:
+      - ".github/workflows/export-source.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  export-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Prepare source archive
+        run: |
+          mkdir -p /tmp/barbs-export
+          cp barbsapp.zip /tmp/barbs-export/barbsapp-source.zip
+      - name: Upload source archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: barbsapp-source
+          path: /tmp/barbs-export/barbsapp-source.zip
+          if-no-files-found: error
+          retention-days: 1
