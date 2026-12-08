@@ -31,8 +31,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
-          cache-dependency-path: app-source/pnpm-lock.yaml
       - name: Unpack submitted Expo project
         run: |
           mkdir app-source
@@ -63,9 +61,11 @@ jobs:
       - name: Package modified source
         if: always()
         run: |
-          cd app-source
-          zip -qr ../BARBS_THE_BARBER_Android_Source.zip . \
-            -x "node_modules/*" ".expo/*" "android/.gradle/*" "android/app/build/*"
+          if [ -d app-source ]; then
+            cd app-source
+            zip -qr ../BARBS_THE_BARBER_Android_Source.zip . \
+              -x "node_modules/*" ".expo/*" "android/.gradle/*" "android/app/build/*"
+          fi
       - name: Upload Android APK and source
         if: success()
         uses: actions/upload-artifact@v4
