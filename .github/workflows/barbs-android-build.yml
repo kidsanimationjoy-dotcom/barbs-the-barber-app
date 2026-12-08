@@ -1,0 +1,78 @@
+name: BARBS Android demo build
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/barbs-android-build.yml"
+      - ".github/overrides/**"
+      - "brand/**"
+      - "BARBS-CLIENT-DEMO-README.md"
+permissions:
+  contents: read
+  actions: write
+jobs:
+  android-demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+      - name: Prepare Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+          run_install: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: app-source/pnpm-lock.yaml
+      - name: Unpack submitted Expo project
+        run: |
+          mkdir app-source
+          unzip -q barbsapp.zip -d app-source
+          mkdir -p "app-source/app/(tabs)"
+          cp ".github/overrides/app/(tabs)/index.tsx" "app-source/app/(tabs)/index.tsx"
+          python3 .github/overrides/patch-source.py
+      - name: Install dependencies
+        working-directory: app-source
+        run: pnpm install --frozen-lockfile
+        env:
+          CI: "true"
+      - name: Type check
+        working-directory: app-source
+        run: pnpm check
+      - name: Run automated tests
+        working-directory: app-source
+        run: pnpm test -- --reporter=dot
+      - name: Generate native Android project
+        working-directory: app-source
+        run: pnpm exec expo prebuild --platform android --non-interactive
+        env:
+          EXPO_NO_TELEMETRY: "1"
+          CI: "true"
+      - name: Build installable demo APK
+        working-directory: app-source/android
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Package modified source
+        if: always()
+        run: |
+          cd app-source
+          zip -qr ../BARBS_THE_BARBER_Android_Source.zip . \
+            -x "node_modules/*" ".expo/*" "android/.gradle/*" "android/app/build/*"
+      - name: Upload Android APK and source
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BARBS-THE-BARBER-Android-Demo
+          path: |
+            app-source/android/app/build/outputs/apk/debug/app-debug.apk
+            BARBS_THE_BARBER_Android_Source.zip
+          if-no-files-found: error
+          retention-days: 14
