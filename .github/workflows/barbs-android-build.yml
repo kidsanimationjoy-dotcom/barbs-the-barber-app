@@ -37,7 +37,9 @@ jobs:
           unzip -q barbsapp.zip -d app-source
           mkdir -p "app-source/app/(tabs)"
           cp ".github/overrides/app/(tabs)/index.tsx" "app-source/app/(tabs)/index.tsx"
-          python3 .github/overrides/patch-source.py
+          python3 -m venv /tmp/barbs-python
+          /tmp/barbs-python/bin/pip install --quiet Pillow
+          /tmp/barbs-python/bin/python .github/overrides/patch-source.py
       - name: Install dependencies
         working-directory: app-source
         run: pnpm install --frozen-lockfile
@@ -51,7 +53,7 @@ jobs:
         run: pnpm test -- --reporter=dot
       - name: Generate native Android project
         working-directory: app-source
-        run: pnpm exec expo prebuild --platform android --non-interactive
+        run: pnpm exec expo prebuild --platform android
         env:
           EXPO_NO_TELEMETRY: "1"
           CI: "true"
