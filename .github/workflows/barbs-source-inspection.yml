@@ -1,0 +1,26 @@
+name: BARBS source inspection
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/barbs-source-inspection.yml"
+permissions:
+  contents: read
+  actions: write
+jobs:
+  package-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source repository
+        uses: actions/checkout@v4
+      - name: Check archive exists
+        run: |
+          test -s barbsapp.zip
+          unzip -l barbsapp.zip | head -200
+      - name: Make source archive available for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: barbs-original-source
+          path: barbsapp.zip
+          if-no-files-found: error
+          retention-days: 3
