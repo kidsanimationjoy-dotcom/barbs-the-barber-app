@@ -1,5 +1,6 @@
 from pathlib import Path
 import base64
+from PIL import Image
 
 ROOT = Path(".")
 SRC = ROOT / "app-source"
@@ -69,7 +70,14 @@ replace_once(
     '        backgroundColor: "#080808",\n        dark: {\n          backgroundColor: "#080808",',
 )
 
+# Copy and normalize the approved logo to a baseline JPEG; Expo's icon processor
+# does not handle this progressive source JPEG reliably.
 logo_b64 = ROOT / "brand" / "barbs-logo.jpg.b64"
 logo_path = SRC / "assets" / "images" / "barbs-logo.jpg"
 logo_path.parent.mkdir(parents=True, exist_ok=True)
 logo_path.write_bytes(base64.b64decode(logo_b64.read_text(encoding="ascii")))
+with Image.open(logo_path) as source_image:
+    image = source_image.convert("RGB")
+    normalized = logo_path.with_name("barbs-logo-normalized.jpg")
+    image.save(normalized, format="JPEG", quality=88, optimize=True, progressive=False, subsampling=1)
+normalized.replace(logo_path)
