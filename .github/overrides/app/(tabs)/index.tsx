@@ -51,6 +51,7 @@ function RoleSection({ role, section, go }: {
     case "more": return <OwnerMoreScreen go={go} />;
     case "customers": return <OwnerCustomersScreen />;
     case "reports": return <OwnerReportsScreen go={go} />;
+    case "profile": return <ProfileScreen />;
     default: return <HomeDashboard go={go} />;
   }
 }
