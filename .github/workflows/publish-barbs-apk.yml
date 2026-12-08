@@ -1,0 +1,69 @@
+name: Publish BARBS Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/publish-barbs-apk.yml"
+permissions:
+  contents: write
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+      - name: Prepare Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+          run_install: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unpack and patch Expo project
+        run: |
+          mkdir app-source
+          unzip -q barbsapp.zip -d app-source
+          mkdir -p "app-source/app/(tabs)"
+          cp ".github/overrides/app/(tabs)/index.tsx" "app-source/app/(tabs)/index.tsx"
+          python3 -m venv /tmp/barbs-python
+          /tmp/barbs-python/bin/pip install --quiet Pillow
+          /tmp/barbs-python/bin/python .github/overrides/patch-source.py
+      - name: Install dependencies
+        working-directory: app-source
+        run: pnpm install --frozen-lockfile
+        env:
+          CI: "true"
+      - name: Type check
+        working-directory: app-source
+        run: pnpm check
+      - name: Run automated tests
+        working-directory: app-source
+        run: pnpm test -- --reporter=dot
+      - name: Generate native Android project
+        working-directory: app-source
+        run: pnpm exec expo prebuild --platform android
+        env:
+          EXPO_NO_TELEMETRY: "1"
+          CI: "true"
+      - name: Build installable demo APK
+        working-directory: app-source/android
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Publish direct APK download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-demo-v1
+          name: BARBS THE BARBER — Android Demo
+          body: |
+            Installable Android demo APK. This is a demo build; online authentication, cloud persistence, payments and push notifications are not connected.
+          files: app-source/android/app/build/outputs/apk/debug/app-debug.apk
+          overwrite_files: true
+          make_latest: true
