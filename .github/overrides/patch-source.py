@@ -2,8 +2,10 @@ from pathlib import Path
 import base64
 
 ROOT = Path(".")
+SRC = ROOT / "app-source"
+
 def replace_once(path, old, new):
-    file = ROOT / path
+    file = SRC / path
     data = file.read_text(encoding="utf-8")
     count = data.count(old)
     if count != 1:
@@ -67,8 +69,7 @@ replace_once(
     '        backgroundColor: "#080808",\n        dark: {\n          backgroundColor: "#080808",',
 )
 
-# Copy the supplied BARBS crest into the Expo app's bundled assets.
 logo_b64 = ROOT / "brand" / "barbs-logo.jpg.b64"
-logo_path = ROOT / "app-source" / "assets" / "images" / "barbs-logo.jpg"
+logo_path = SRC / "assets" / "images" / "barbs-logo.jpg"
 logo_path.parent.mkdir(parents=True, exist_ok=True)
 logo_path.write_bytes(base64.b64decode(logo_b64.read_text(encoding="ascii")))
